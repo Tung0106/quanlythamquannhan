@@ -308,5 +308,121 @@
         window.scrollTo({ top: 0, behavior: "smooth" });
     });
 
+    // Mode Switcher & "Vào đơn vị với lý do khác" form
+    const modeVisitBtn = document.getElementById("modeVisitBtn");
+    const modeOtherBtn = document.getElementById("modeOtherBtn");
+    const formCardTitle = document.getElementById("formCardTitle");
+    const otherForm = document.getElementById("otherEntryForm");
+    const otherSubmitBtn = document.getElementById("otherSubmitBtn");
+    const otherReceiptCard = document.getElementById("otherReceiptCard");
+    const otherCccdInput = document.getElementById("other_cccd");
+    const otherPhoneInput = document.getElementById("other_phone");
+
+    function switchMode(mode) {
+        hideError();
+        receiptCard.style.display = "none";
+        otherReceiptCard.style.display = "none";
+        formCard.style.display = "block";
+        if (mode === "other") {
+            modeVisitBtn.classList.remove("active");
+            modeOtherBtn.classList.add("active");
+            form.style.display = "none";
+            otherForm.style.display = "block";
+            formCardTitle.textContent = "ĐĂNG KÝ VÀO ĐƠN VỊ VỚI LÝ DO KHÁC";
+        } else {
+            modeOtherBtn.classList.remove("active");
+            modeVisitBtn.classList.add("active");
+            otherForm.style.display = "none";
+            form.style.display = "block";
+            formCardTitle.textContent = "PHIẾU ĐĂNG KÝ THĂM QUÂN NHÂN";
+        }
+    }
+
+    modeVisitBtn.addEventListener("click", () => switchMode("visit"));
+    modeOtherBtn.addEventListener("click", () => switchMode("other"));
+
+    otherCccdInput.addEventListener("input", () => {
+        otherCccdInput.value = otherCccdInput.value.replace(/\D/g, "").slice(0, 12);
+    });
+    otherPhoneInput.addEventListener("input", () => {
+        otherPhoneInput.value = otherPhoneInput.value.replace(/\D/g, "").slice(0, 10);
+    });
+
+    otherForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        hideError();
+
+        const payload = {
+            full_name: otherForm.full_name.value.trim().replace(/\s+/g, " "),
+            phone: otherForm.phone.value.trim(),
+            cccd: otherForm.cccd.value.trim(),
+            license_plate: otherForm.license_plate.value.trim().replace(/\s+/g, " ").toUpperCase(),
+            reason: otherForm.reason.value.trim().replace(/\s+/g, " "),
+        };
+
+        if (!isValidName(payload.full_name)) {
+            return showError("Họ tên không hợp lệ (2 - 80 ký tự, chỉ dùng chữ cái và khoảng trắng, không nhập số).");
+        }
+        if (!/^0\d{9}$/.test(payload.phone)) {
+            return showError("Số điện thoại phải gồm đúng 10 chữ số, bắt đầu bằng số 0 và không được nhập chữ.");
+        }
+        if (!/^\d{12}$/.test(payload.cccd)) {
+            return showError("Số CCCD phải gồm đúng 12 chữ số, không được nhập chữ.");
+        }
+        if (/^(\d)\1{11}$/.test(payload.cccd)) {
+            return showError("Số CCCD không hợp lệ (12 chữ số không được giống nhau toàn bộ như 000000000000 hoặc 111111111111).");
+        }
+        if (payload.reason.length < 3 || payload.reason.length > 300) {
+            return showError("Vui lòng nhập lý do vào đơn vị (từ 3 - 300 ký tự).");
+        }
+
+        otherSubmitBtn.disabled = true;
+        otherSubmitBtn.textContent = "ĐANG GỬI THÔNG TIN...";
+        try {
+            const resp = await fetch("/api/other-entry", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload),
+            });
+            const data = await resp.json();
+            if (!resp.ok || !data.ok) {
+                showError(data.error || "Không thể đăng ký, vui lòng thử lại.");
+                return;
+            }
+            const item = data.entry;
+            document.getElementById("otherRecCode").textContent = item.reg_code;
+            document.getElementById("otherRecName").textContent = item.full_name;
+            document.getElementById("otherRecPhone").textContent = item.phone;
+            document.getElementById("otherRecCccd").textContent = item.cccd_masked;
+            document.getElementById("otherRecReason").textContent = item.reason;
+            document.getElementById("otherRecDate").textContent = item.visit_date_vn;
+            document.getElementById("otherRecTime").textContent = item.created_at;
+            document.getElementById("otherRecStatus").textContent = item.status_label;
+
+            const plateRow = document.getElementById("otherRecPlateRow");
+            if (item.license_plate) {
+                plateRow.style.display = "";
+                document.getElementById("otherRecPlate").textContent = item.license_plate;
+            } else {
+                plateRow.style.display = "none";
+            }
+
+            formCard.style.display = "none";
+            otherReceiptCard.style.display = "block";
+            window.scrollTo({ top: 0, behavior: "smooth" });
+        } catch (err) {
+            showError("Lỗi kết nối mạng. Vui lòng kiểm tra Wi-Fi / 4G và thử lại.");
+        } finally {
+            otherSubmitBtn.disabled = false;
+            otherSubmitBtn.textContent = "ĐĂNG KÝ VÀO ĐƠN VỊ";
+        }
+    });
+
+    document.getElementById("otherRegisterAnotherBtn").addEventListener("click", () => {
+        otherForm.reset();
+        switchMode("other");
+        window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+
     loadPublicInfo();
 })();

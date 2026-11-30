@@ -67,3 +67,20 @@ CREATE TABLE IF NOT EXISTS soldiers (
 );
 
 CREATE INDEX IF NOT EXISTS idx_soldiers_name_norm ON soldiers (name_norm);
+
+CREATE TABLE IF NOT EXISTS other_entries (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    reg_code TEXT UNIQUE NOT NULL,
+    full_name TEXT NOT NULL,
+    phone TEXT NOT NULL,
+    cccd TEXT NOT NULL,
+    license_plate TEXT NOT NULL DEFAULT '',
+    reason TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    visit_date TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    checked_by TEXT NOT NULL DEFAULT ''
+);
+
+CREATE INDEX IF NOT EXISTS idx_other_entries_visit_date ON other_entries (visit_date);

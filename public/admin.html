@@ -115,6 +115,7 @@ TRUNG ĐOÀN 739</h1>
         <section class="card">
             <div class="tabs no-print">
                 <button type="button" class="tab-btn active" data-tab="tabVisitors">Danh sách chi tiết (<span id="countVisitorsTab">0</span>)</button>
+                <button type="button" class="tab-btn" data-tab="tabOtherEntries">Vào lý do khác (<span id="countOtherTab">0</span>)</button>
                 <button type="button" class="tab-btn" data-tab="tabBySoldier">Tổng hợp theo Quân nhân (<span id="countSoldiersTab">0</span>)</button>
                 <button type="button" class="tab-btn" data-tab="tabSummary">Thống kê theo Ngày &amp; Quan hệ</button>
                 <button type="button" class="tab-btn" data-tab="tabSoldiers">Danh sách Quân nhân (<span id="countRosterTab">0</span>)</button>
@@ -144,6 +145,40 @@ TRUNG ĐOÀN 739</h1>
                         </thead>
                         <tbody id="visitorsTbody">
                             <tr><td colspan="12" style="text-align:center; padding: 24px;">Đang tải dữ liệu...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Tab: Other Entries (Vào đơn vị với lý do khác) -->
+            <div id="tabOtherEntries" class="tab-panel">
+                <div class="no-print" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;">
+                    <div class="hint" style="margin: 0; font-size: 0.9rem;">
+                        Hôm nay: <strong id="otherTodayCount">0</strong> lượt • Đang chờ duyệt vào: <strong id="otherPendingCount" style="color: var(--gold-600);">0</strong> lượt
+                    </div>
+                    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                        <button type="button" id="openManualOtherBtn" class="btn btn-primary btn-sm">+ Nhập hộ vào lý do khác</button>
+                        <a id="exportOtherCsvBtn" href="/api/admin/other-entries/export.csv" class="btn btn-gold btn-sm">Xuất Excel lý do khác (.csv)</a>
+                    </div>
+                </div>
+                <div class="table-wrap">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>STT</th>
+                                <th>Mã ĐK</th>
+                                <th>Ngày / Giờ gửi</th>
+                                <th>Họ và tên</th>
+                                <th>Số điện thoại</th>
+                                <th>Số CCCD</th>
+                                <th>Biển số xe</th>
+                                <th>Lý do vào đơn vị</th>
+                                <th>Trạng thái</th>
+                                <th class="no-print">Xử lý</th>
+                            </tr>
+                        </thead>
+                        <tbody id="otherEntriesTbody">
+                            <tr><td colspan="10" style="text-align:center; padding: 24px;">Đang tải dữ liệu...</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -503,6 +538,51 @@ TRUNG ĐOÀN 739</h1>
                         <label>Ghi chú</label>
                         <input type="text" name="note" maxlength="250">
                     </div>
+                </div>
+                <button type="submit" class="btn btn-primary btn-block">Lưu thông tin</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal: Manual Entry for Other Reason -->
+    <div class="modal-backdrop no-print" id="manualOtherModal">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3 class="card-title" style="margin: 0;">Nhập hộ: Vào đơn vị với lý do khác</h3>
+                <button type="button" class="btn btn-outline btn-sm" id="closeManualOtherBtn">Đóng</button>
+            </div>
+            <div id="manualOtherError" class="alert alert-error" style="display: none;"></div>
+            <form id="manualOtherForm">
+                <div class="form-group">
+                    <label>Họ và tên <span class="req">*</span></label>
+                    <input type="text" name="full_name" maxlength="80" required>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Số điện thoại (10 số, đầu 0) <span class="req">*</span></label>
+                        <input type="tel" name="phone" id="manualOtherPhone" maxlength="10" pattern="0[0-9]{9}" inputmode="numeric" placeholder="0912345678" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Số CCCD (12 chữ số) <span class="req">*</span></label>
+                        <input type="text" name="cccd" id="manualOtherCccd" maxlength="12" pattern="[0-9]{12}" inputmode="numeric" placeholder="Đủ 12 chữ số" required>
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Biển số xe (nếu có)</label>
+                        <input type="text" name="license_plate" maxlength="30" placeholder="Ví dụ: 81B1-12345">
+                    </div>
+                    <div class="form-group">
+                        <label>Trạng thái ban đầu</label>
+                        <select name="status">
+                            <option value="checked_in">Đã vào đơn vị</option>
+                            <option value="pending">Chờ vào cổng</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>Lý do vào đơn vị <span class="req">*</span></label>
+                    <textarea name="reason" rows="3" maxlength="300" required placeholder="Giao hàng, liên hệ công tác..."></textarea>
                 </div>
                 <button type="submit" class="btn btn-primary btn-block">Lưu thông tin</button>
             </form>

@@ -661,6 +661,35 @@ table.data-table tr:hover td {
     font-weight: 600;
 }
 
+.mode-switcher {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    background: #e5ebe6;
+    padding: 6px;
+    border-radius: 12px;
+    margin-bottom: 16px;
+}
+
+.mode-btn {
+    border: none;
+    background: transparent;
+    padding: 11px 10px;
+    border-radius: 9px;
+    font-size: 0.94rem;
+    font-weight: 700;
+    font-family: inherit;
+    color: var(--army-900);
+    cursor: pointer;
+    transition: background-color 0.15s, color 0.15s, box-shadow 0.15s;
+}
+
+.mode-btn.active {
+    background: var(--army-800);
+    color: #fff;
+    box-shadow: 0 2px 8px rgba(16, 42, 30, 0.22);
+}
+
 @media print {
     .no-print {
         display: none !important;

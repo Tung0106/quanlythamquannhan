@@ -1,6 +1,7 @@
 (function () {
     let showFullCccd = false;
     let lastData = null;
+    let lastOtherData = null;
     let csrfToken = "";
     let appToday = "";
     let isAdminRole = false;
@@ -12,6 +13,7 @@
     const filterStatus = document.getElementById("filterStatus");
     const toggleCccdBtn = document.getElementById("toggleCccdBtn");
     const exportCsvBtn = document.getElementById("exportCsvBtn");
+    const exportOtherCsvBtn = document.getElementById("exportOtherCsvBtn");
 
     function apiFetch(url, options = {}) {
         const headers = Object.assign(
@@ -49,17 +51,29 @@
     async function loadDashboard() {
         const qs = buildQueryString();
         exportCsvBtn.href = "/api/admin/export.csv" + (qs ? "?" + qs : "");
+        if (exportOtherCsvBtn) {
+            exportOtherCsvBtn.href = "/api/admin/other-entries/export.csv" + (qs ? "?" + qs : "");
+        }
 
         try {
-            const resp = await fetch("/api/admin/dashboard" + (qs ? "?" + qs : ""));
-            if (resp.status === 401) {
+            const [resp, otherResp] = await Promise.all([
+                fetch("/api/admin/dashboard" + (qs ? "?" + qs : "")),
+                fetch("/api/admin/other-entries" + (qs ? "?" + qs : "")),
+            ]);
+            if (resp.status === 401 || otherResp.status === 401) {
                 window.location.replace("/login");
                 return;
             }
             const data = await resp.json();
-            if (!data.ok) return;
-            lastData = data;
-            renderDashboard(data);
+            if (data.ok) {
+                lastData = data;
+                renderDashboard(data);
+            }
+            const otherData = await otherResp.json();
+            if (otherData.ok) {
+                lastOtherData = otherData;
+                renderOtherEntries(otherData);
+            }
         } catch (err) {
             console.error("Failed to load dashboard:", err);
         }
@@ -220,10 +234,132 @@
         }
     };
 
+    function renderOtherEntries(data) {
+        document.getElementById("countOtherTab").textContent = data.entries.length;
+        document.getElementById("otherTodayCount").textContent = data.summary.today_count;
+        document.getElementById("otherPendingCount").textContent = data.summary.pending_count;
+
+        const tbody = document.getElementById("otherEntriesTbody");
+        if (!data.entries.length) {
+            tbody.innerHTML =
+                '<tr><td colspan="10" style="text-align:center; padding: 24px; color: #6b7280;">Chưa có dữ liệu đăng ký vào đơn vị với lý do khác.</td></tr>';
+            return;
+        }
+
+        tbody.innerHTML = data.entries
+            .map((e, idx) => {
+                const timePart = (e.created_at || "").split(" ")[1] || "";
+                const checkedBySub = e.checked_by
+                    ? `<div class="hint" style="margin:2px 0 0;">${escapeHtml(e.checked_by)}</div>`
+                    : "";
+                let actionBtns = "";
+                if (e.status === "pending") {
+                    actionBtns += `<button class="btn btn-primary btn-sm" onclick="window.updateOtherStatus(${e.id}, 'checked_in')">Duyệt vào</button> `;
+                } else if (e.status === "checked_in") {
+                    actionBtns += `<button class="btn btn-outline btn-sm" onclick="window.updateOtherStatus(${e.id}, 'checked_out')">Đã ra về</button> `;
+                }
+                actionBtns += `<button class="btn btn-danger btn-sm" onclick="window.deleteOtherEntry(${e.id}, '${escapeHtml(e.full_name)}')">Xóa</button>`;
+
+                return `
+                    <tr>
+                        <td>${idx + 1}</td>
+                        <td><strong>${escapeHtml(e.reg_code)}</strong></td>
+                        <td>
+                            <div>${escapeHtml(e.visit_date_vn)}</div>
+                            <div class="hint" style="margin:0;">${escapeHtml(timePart)}</div>
+                        </td>
+                        <td><strong>${escapeHtml(e.full_name)}</strong></td>
+                        <td>${escapeHtml(e.phone)}</td>
+                        <td style="font-family: monospace; font-size: 0.92rem;">${escapeHtml(formatCccd(e.cccd))}</td>
+                        <td>${e.license_plate ? `<strong>${escapeHtml(e.license_plate)}</strong>` : '<span style="color:#9ca3af;">—</span>'}</td>
+                        <td style="max-width: 260px;">${escapeHtml(e.reason)}</td>
+                        <td>
+                            <span class="badge badge-${escapeHtml(e.status)}">${escapeHtml(e.status_label)}</span>
+                            ${checkedBySub}
+                        </td>
+                        <td class="no-print" style="white-space: nowrap;">${actionBtns}</td>
+                    </tr>
+                `;
+            })
+            .join("");
+    }
+
+    window.updateOtherStatus = async function (id, status) {
+        const resp = await apiFetch(`/api/admin/other-entries/${id}/status`, {
+            method: "PATCH",
+            body: JSON.stringify({ status }),
+        });
+        if (resp.ok) {
+            loadDashboard();
+        } else {
+            const data = await resp.json();
+            alert(data.error || "Không thể cập nhật trạng thái.");
+        }
+    };
+
+    window.deleteOtherEntry = async function (id, name) {
+        if (!confirm(`Xác nhận xóa hồ sơ của "${name}"?`)) return;
+        const resp = await apiFetch(`/api/admin/other-entries/${id}`, { method: "DELETE" });
+        if (resp.ok) {
+            loadDashboard();
+        } else {
+            const data = await resp.json();
+            alert(data.error || "Không thể xóa hồ sơ.");
+        }
+    };
+
+    // Manual Other Entry Modal
+    const manualOtherModal = document.getElementById("manualOtherModal");
+    const manualOtherForm = document.getElementById("manualOtherForm");
+    const manualOtherError = document.getElementById("manualOtherError");
+    const manualOtherCccd = document.getElementById("manualOtherCccd");
+    const manualOtherPhone = document.getElementById("manualOtherPhone");
+
+    manualOtherCccd.addEventListener("input", () => {
+        manualOtherCccd.value = manualOtherCccd.value.replace(/\D/g, "").slice(0, 12);
+    });
+    manualOtherPhone.addEventListener("input", () => {
+        manualOtherPhone.value = manualOtherPhone.value.replace(/\D/g, "").slice(0, 10);
+    });
+    document.getElementById("openManualOtherBtn").addEventListener("click", () => {
+        manualOtherError.style.display = "none";
+        manualOtherModal.classList.add("open");
+    });
+    document.getElementById("closeManualOtherBtn").addEventListener("click", () => {
+        manualOtherModal.classList.remove("open");
+    });
+    manualOtherModal.addEventListener("click", (e) => {
+        if (e.target === manualOtherModal) manualOtherModal.classList.remove("open");
+    });
+    manualOtherForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        manualOtherError.style.display = "none";
+        const payload = Object.fromEntries(new FormData(manualOtherForm).entries());
+        if (/^(\d)\1{11}$/.test((payload.cccd || "").trim())) {
+            manualOtherError.textContent = "Số CCCD không hợp lệ (12 chữ số không được giống nhau toàn bộ).";
+            manualOtherError.style.display = "block";
+            return;
+        }
+        const resp = await apiFetch("/api/admin/other-entries", {
+            method: "POST",
+            body: JSON.stringify(payload),
+        });
+        const data = await resp.json();
+        if (!resp.ok || !data.ok) {
+            manualOtherError.textContent = data.error || "Không thể lưu thông tin.";
+            manualOtherError.style.display = "block";
+            return;
+        }
+        manualOtherForm.reset();
+        manualOtherModal.classList.remove("open");
+        loadDashboard();
+    });
+
     toggleCccdBtn.addEventListener("click", () => {
         showFullCccd = !showFullCccd;
         toggleCccdBtn.textContent = showFullCccd ? "Ẩn bớt số CCCD" : "Hiện đủ số CCCD";
         if (lastData) renderVisitorsTable(lastData.visitors);
+        if (lastOtherData) renderOtherEntries(lastOtherData);
     });
 
     filterForm.addEventListener("submit", (e) => {

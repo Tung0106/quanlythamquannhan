@@ -28,8 +28,13 @@ TRUNG ĐOÀN 739</h1>
     </header>
 
     <main class="container-narrow">
+        <div class="mode-switcher no-print" role="tablist">
+            <button type="button" class="mode-btn active" id="modeVisitBtn">Thăm quân nhân</button>
+            <button type="button" class="mode-btn" id="modeOtherBtn">Vào đơn vị lý do khác</button>
+        </div>
+
         <section id="formCard" class="card">
-            <h2 class="card-title">PHIẾU ĐĂNG KÝ THĂM QUÂN NHÂN</h2>
+            <h2 class="card-title" id="formCardTitle">PHIẾU ĐĂNG KÝ THĂM QUÂN NHÂN</h2>
             <div class="notice-box" id="welcomeNoteBox">
                 Quý thân nhân vui lòng điền đầy đủ, chính xác thông tin theo Căn cước công dân để phục vụ công tác kiểm tra và tiếp đón tại đơn vị.
             </div>
@@ -114,6 +119,42 @@ TRUNG ĐOÀN 739</h1>
                     ĐĂNG KÝ
                 </button>
             </form>
+
+            <form id="otherEntryForm" style="display: none;" novalidate>
+                <div class="form-group">
+                    <label for="other_full_name">Họ và tên <span class="req">*</span></label>
+                    <input type="text" id="other_full_name" name="full_name" maxlength="80" placeholder="Ví dụ: Nguyễn Văn An" required autocomplete="name">
+                    <div class="hint">Chỉ nhập chữ cái và khoảng trắng, không nhập số hoặc ký tự đặc biệt.</div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="other_phone">Số điện thoại <span class="req">*</span></label>
+                        <input type="tel" id="other_phone" name="phone" inputmode="numeric" maxlength="10" pattern="0[0-9]{9}" placeholder="Ví dụ: 0912345678" required>
+                        <div class="hint">Đúng 10 chữ số, bắt đầu bằng số 0, không nhập chữ.</div>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="other_cccd">Số CCCD <span class="req">*</span></label>
+                        <input type="text" id="other_cccd" name="cccd" inputmode="numeric" maxlength="12" pattern="[0-9]{12}" placeholder="Nhập đúng 12 số CCCD" required>
+                        <div class="hint">Bắt buộc đúng 12 chữ số, không được giống nhau toàn bộ.</div>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="other_license_plate">Biển số xe (nếu có)</label>
+                    <input type="text" id="other_license_plate" name="license_plate" maxlength="30" placeholder="Ví dụ: 81B1-12345 hoặc 81A-012.34">
+                </div>
+
+                <div class="form-group">
+                    <label for="other_reason">Lý do vào đơn vị <span class="req">*</span></label>
+                    <textarea id="other_reason" name="reason" rows="3" maxlength="300" placeholder="Ví dụ: Giao hàng, liên hệ công tác, sửa chữa điện nước, gặp chỉ huy..." required></textarea>
+                </div>
+
+                <button type="submit" id="otherSubmitBtn" class="btn btn-primary btn-block">
+                    ĐĂNG KÝ VÀO ĐƠN VỊ
+                </button>
+            </form>
         </section>
 
         <section id="receiptCard" class="card" style="display: none;">
@@ -150,6 +191,40 @@ TRUNG ĐOÀN 739</h1>
 
             <button type="button" id="registerAnotherBtn" class="btn btn-outline btn-block" style="margin-top: 10px;">
                 Đăng ký thêm người thăm khác
+            </button>
+        </section>
+
+        <section id="otherReceiptCard" class="card" style="display: none;">
+            <div class="alert alert-success">
+                Đăng ký vào đơn vị thành công! Thông tin đã được gửi tới bộ phận trực ban / vệ binh xử lý.
+            </div>
+
+            <div class="receipt-box">
+                <div style="text-align: center;">
+                    <div style="font-size: 0.85rem; color: var(--muted); font-weight: 600; text-transform: uppercase;">
+                        Phiếu xác nhận đăng ký vào đơn vị
+                    </div>
+                    <div class="receipt-code" id="otherRecCode">VK-000000-0000</div>
+                </div>
+
+                <table class="receipt-table">
+                    <tr><td>Họ và tên</td><td id="otherRecName"></td></tr>
+                    <tr><td>Số điện thoại</td><td id="otherRecPhone"></td></tr>
+                    <tr><td>Số CCCD</td><td id="otherRecCccd"></td></tr>
+                    <tr id="otherRecPlateRow"><td>Biển số xe</td><td id="otherRecPlate"></td></tr>
+                    <tr><td>Lý do vào đơn vị</td><td id="otherRecReason"></td></tr>
+                    <tr><td>Ngày đăng ký</td><td id="otherRecDate"></td></tr>
+                    <tr><td>Thời gian gửi</td><td id="otherRecTime"></td></tr>
+                    <tr><td>Trạng thái</td><td><span class="badge badge-pending" id="otherRecStatus"></span></td></tr>
+                </table>
+            </div>
+
+            <p class="hint" style="text-align: center; margin-top: 12px;">
+                Vui lòng xuất trình CCCD bản gốc cùng màn hình này cho lực lượng Vệ binh / Trực ban khi vào cổng.
+            </p>
+
+            <button type="button" id="otherRegisterAnotherBtn" class="btn btn-outline btn-block" style="margin-top: 10px;">
+                Đăng ký thêm lượt khác
             </button>
         </section>
     </main>

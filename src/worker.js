@@ -224,6 +224,21 @@ async function ensureDb(env) {
           created_at TEXT NOT NULL
         )`,
         `CREATE INDEX IF NOT EXISTS idx_soldiers_name_norm ON soldiers (name_norm)`,
+        `CREATE TABLE IF NOT EXISTS other_entries (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          reg_code TEXT UNIQUE NOT NULL,
+          full_name TEXT NOT NULL,
+          phone TEXT NOT NULL,
+          cccd TEXT NOT NULL,
+          license_plate TEXT NOT NULL DEFAULT '',
+          reason TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'pending',
+          visit_date TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          checked_by TEXT NOT NULL DEFAULT ''
+        )`,
+        `CREATE INDEX IF NOT EXISTS idx_other_entries_visit_date ON other_entries (visit_date)`,
       ];
       for (const sql of stmts) {
         await env.DB.prepare(sql).run();
@@ -461,12 +476,88 @@ function validateVisitorPayload(data) {
   };
 }
 
-function buildRegCode() {
+function validateCccdAndPhone(cccd, phone) {
+  if (!/^\d{12}$/.test(cccd)) {
+    return "Số CCCD phải gồm đúng 12 chữ số, không được nhập chữ hoặc ký tự khác.";
+  }
+  if (/^(\d)\1{11}$/.test(cccd)) {
+    return "Số CCCD không hợp lệ (12 chữ số không được giống nhau toàn bộ như 000000000000 hoặc 111111111111).";
+  }
+  if (!/^0\d{9}$/.test(phone)) {
+    return "Số điện thoại phải gồm đúng 10 chữ số, bắt đầu bằng số 0 và không được nhập chữ.";
+  }
+  return null;
+}
+
+function validateOtherEntryPayload(data) {
+  const cleanSpaces = (v) => String(v || "").trim().replace(/\s+/g, " ");
+  const full_name = cleanSpaces(data.full_name);
+  const phone = String(data.phone || "").trim();
+  const cccd = String(data.cccd || "").trim();
+  const license_plate = cleanSpaces(data.license_plate).toUpperCase();
+  const reason = cleanSpaces(data.reason);
+
+  if (!isValidPersonName(full_name)) {
+    return {
+      error:
+        "Họ tên không hợp lệ (từ 2 - 80 ký tự, chỉ dùng chữ cái và khoảng trắng, không nhập số hay ký tự đặc biệt).",
+    };
+  }
+
+  const cpErr = validateCccdAndPhone(cccd, phone);
+  if (cpErr) return { error: cpErr };
+
+  if (license_plate && (license_plate.length > 30 || /[<>]/.test(license_plate))) {
+    return { error: "Biển số xe không hợp lệ (tối đa 30 ký tự, không chứa < hoặc >)." };
+  }
+
+  if (reason.length < 3 || reason.length > 300 || /[<>]/.test(reason)) {
+    return {
+      error: "Vui lòng nhập lý do vào đơn vị (từ 3 - 300 ký tự, không chứa < hoặc >).",
+    };
+  }
+
+  let visit_date = String(data.visit_date || "").trim() || todayVnStr();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(visit_date)) {
+    visit_date = todayVnStr();
+  }
+
+  return {
+    cleaned: {
+      full_name,
+      phone,
+      cccd,
+      license_plate,
+      reason,
+      visit_date,
+    },
+  };
+}
+
+function buildRegCode(prefix = "TN") {
   const vn = nowVnDate();
   const yy = String(vn.getUTCFullYear()).slice(2);
   const mm = String(vn.getUTCMonth() + 1).padStart(2, "0");
   const dd = String(vn.getUTCDate()).padStart(2, "0");
-  return `TN-${yy}${mm}${dd}-${randomHex(2).toUpperCase()}`;
+  return `${prefix}-${yy}${mm}${dd}-${randomHex(2).toUpperCase()}`;
+}
+
+async function enforcePublicRateLimit(request, env) {
+  const ip = getClientIp(request);
+  const cutoff = nowEpochSec() - RATE_LIMIT_WINDOW_SEC;
+  await env.DB.prepare("DELETE FROM rate_limits WHERE created_at < ?").bind(cutoff).run();
+  const rateRow = await env.DB.prepare(
+    "SELECT COUNT(*) AS cnt FROM rate_limits WHERE ip = ? AND created_at >= ?"
+  )
+    .bind(ip, cutoff)
+    .first();
+  if (rateRow && rateRow.cnt >= RATE_LIMIT_MAX) {
+    return true;
+  }
+  await env.DB.prepare("INSERT INTO rate_limits (ip, created_at) VALUES (?, ?)")
+    .bind(ip, nowEpochSec())
+    .run();
+  return false;
 }
 
 function safeCsvCell(val) {
@@ -528,6 +619,41 @@ function buildFilterClause(searchParams) {
       "(LOWER(full_name) LIKE ? OR LOWER(soldier_name) LIKE ? OR cccd LIKE ? OR LOWER(unit_name) LIKE ? OR LOWER(reg_code) LIKE ?)"
     );
     params.push(likeQ, likeQ, `%${q}%`, likeQ, likeQ);
+  }
+
+  return {
+    whereSql: clauses.length ? `WHERE ${clauses.join(" AND ")}` : "",
+    params,
+  };
+}
+
+function buildOtherFilterClause(searchParams) {
+  const clauses = [];
+  const params = [];
+
+  const fromDate = (searchParams.get("from_date") || "").trim();
+  const toDate = (searchParams.get("to_date") || "").trim();
+  const status = (searchParams.get("status") || "").trim();
+  const q = (searchParams.get("q") || "").trim();
+
+  if (/^\d{4}-\d{2}-\d{2}$/.test(fromDate)) {
+    clauses.push("visit_date >= ?");
+    params.push(fromDate);
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(toDate)) {
+    clauses.push("visit_date <= ?");
+    params.push(toDate);
+  }
+  if (STATUS_LABELS[status]) {
+    clauses.push("status = ?");
+    params.push(status);
+  }
+  if (q) {
+    const likeQ = `%${q.toLowerCase()}%`;
+    clauses.push(
+      "(LOWER(full_name) LIKE ? OR phone LIKE ? OR cccd LIKE ? OR LOWER(license_plate) LIKE ? OR LOWER(reason) LIKE ? OR LOWER(reg_code) LIKE ?)"
+    );
+    params.push(likeQ, `%${q}%`, `%${q}%`, likeQ, likeQ, likeQ);
   }
 
   return {
@@ -677,23 +803,12 @@ export default {
 
     // Public visitor registration
     if (path === "/api/register" && method === "POST") {
-      const ip = getClientIp(request);
-      const cutoff = nowEpochSec() - RATE_LIMIT_WINDOW_SEC;
-      await env.DB.prepare("DELETE FROM rate_limits WHERE created_at < ?").bind(cutoff).run();
-      const rateRow = await env.DB.prepare(
-        "SELECT COUNT(*) AS cnt FROM rate_limits WHERE ip = ? AND created_at >= ?"
-      )
-        .bind(ip, cutoff)
-        .first();
-      if (rateRow && rateRow.cnt >= RATE_LIMIT_MAX) {
+      if (await enforcePublicRateLimit(request, env)) {
         return jsonResponse(
           { ok: false, error: "Gửi quá nhanh. Vui lòng thử lại sau ít phút." },
           429
         );
       }
-      await env.DB.prepare("INSERT INTO rate_limits (ip, created_at) VALUES (?, ?)")
-        .bind(ip, nowEpochSec())
-        .run();
 
       let payload;
       try {
@@ -786,6 +901,68 @@ export default {
             unit_name: cleaned.unit_name,
             visit_location: cleaned.visit_location,
             visitor_count: cleaned.visitor_count,
+            visit_date_vn: formatDobVn(cleaned.visit_date),
+            created_at: nowStr,
+            status_label: STATUS_LABELS.pending,
+          },
+        },
+        201
+      );
+    }
+
+    // Public registration: Enter unit for other reasons
+    if (path === "/api/other-entry" && method === "POST") {
+      if (await enforcePublicRateLimit(request, env)) {
+        return jsonResponse(
+          { ok: false, error: "Gửi quá nhanh. Vui lòng thử lại sau ít phút." },
+          429
+        );
+      }
+
+      let payload;
+      try {
+        payload = await readJsonBody(request);
+      } catch {
+        return jsonResponse({ ok: false, error: "Dữ liệu gửi lên quá lớn." }, 413);
+      }
+
+      const { cleaned, error } = validateOtherEntryPayload(payload);
+      if (error) {
+        return jsonResponse({ ok: false, error }, 400);
+      }
+
+      const nowStr = nowVnStr();
+      const regCode = buildRegCode("VK");
+      const result = await env.DB.prepare(
+        `INSERT INTO other_entries (
+          reg_code, full_name, phone, cccd, license_plate, reason, status,
+          visit_date, created_at, updated_at, checked_by
+        ) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, '')`
+      )
+        .bind(
+          regCode,
+          cleaned.full_name,
+          cleaned.phone,
+          cleaned.cccd,
+          cleaned.license_plate,
+          cleaned.reason,
+          cleaned.visit_date,
+          nowStr,
+          nowStr
+        )
+        .run();
+
+      return jsonResponse(
+        {
+          ok: true,
+          entry: {
+            id: result.meta?.last_row_id || 0,
+            reg_code: regCode,
+            full_name: cleaned.full_name,
+            phone: cleaned.phone,
+            cccd_masked: `${cleaned.cccd.slice(0, 4)}****${cleaned.cccd.slice(-4)}`,
+            license_plate: cleaned.license_plate,
+            reason: cleaned.reason,
             visit_date_vn: formatDobVn(cleaned.visit_date),
             created_at: nowStr,
             status_label: STATUS_LABELS.pending,
@@ -1557,6 +1734,158 @@ export default {
       const sid = parseInt(delSoldierMatch[1], 10);
       await env.DB.prepare("DELETE FROM soldiers WHERE id = ?").bind(sid).run();
       return jsonResponse({ ok: true });
+    }
+
+    // Admin: Other Entries (Vào đơn vị với lý do khác)
+    if (path === "/api/admin/other-entries" && method === "GET") {
+      const { whereSql, params } = buildOtherFilterClause(url.searchParams);
+      const rowsRes = await env.DB.prepare(
+        `SELECT * FROM other_entries ${whereSql} ORDER BY visit_date DESC, created_at DESC LIMIT 1000`
+      )
+        .bind(...params)
+        .all();
+
+      const entries = (rowsRes.results || []).map((e) => ({
+        ...e,
+        visit_date_vn: formatDobVn(e.visit_date),
+        status_label: STATUS_LABELS[e.status] || e.status,
+      }));
+
+      const today = todayVnStr();
+      const todayRow = await env.DB.prepare(
+        "SELECT COUNT(*) AS cnt FROM other_entries WHERE visit_date = ?"
+      )
+        .bind(today)
+        .first();
+      const pendingRow = await env.DB.prepare(
+        "SELECT COUNT(*) AS cnt FROM other_entries WHERE status = 'pending'"
+      ).first();
+
+      return jsonResponse({
+        ok: true,
+        summary: {
+          today_count: todayRow?.cnt || 0,
+          pending_count: pendingRow?.cnt || 0,
+          filtered_total: entries.length,
+        },
+        entries,
+      });
+    }
+
+    if (path === "/api/admin/other-entries" && method === "POST") {
+      const payload = await readJsonBody(request);
+      const { cleaned, error } = validateOtherEntryPayload(payload);
+      if (error) return jsonResponse({ ok: false, error }, 400);
+
+      const status = STATUS_LABELS[payload.status] ? payload.status : "checked_in";
+      const nowStr = nowVnStr();
+      const regCode = buildRegCode("VK");
+      const res = await env.DB.prepare(
+        `INSERT INTO other_entries (
+          reg_code, full_name, phone, cccd, license_plate, reason, status,
+          visit_date, created_at, updated_at, checked_by
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+        .bind(
+          regCode,
+          cleaned.full_name,
+          cleaned.phone,
+          cleaned.cccd,
+          cleaned.license_plate,
+          cleaned.reason,
+          status,
+          cleaned.visit_date,
+          nowStr,
+          nowStr,
+          auth.user.full_name
+        )
+        .run();
+      return jsonResponse({ ok: true, id: res.meta?.last_row_id || 0, reg_code: regCode }, 201);
+    }
+
+    const otherStatusMatch = path.match(/^\/api\/admin\/other-entries\/(\d+)\/status$/);
+    if (otherStatusMatch && method === "PATCH") {
+      const eid = parseInt(otherStatusMatch[1], 10);
+      const payload = await readJsonBody(request);
+      const newStatus = String(payload.status || "").trim();
+      if (!STATUS_LABELS[newStatus]) {
+        return jsonResponse({ ok: false, error: "Trạng thái không hợp lệ." }, 400);
+      }
+      const existing = await env.DB.prepare("SELECT id FROM other_entries WHERE id = ?")
+        .bind(eid)
+        .first();
+      if (!existing) {
+        return jsonResponse({ ok: false, error: "Không tìm thấy hồ sơ đăng ký." }, 404);
+      }
+      await env.DB.prepare(
+        "UPDATE other_entries SET status = ?, updated_at = ?, checked_by = ? WHERE id = ?"
+      )
+        .bind(newStatus, nowVnStr(), auth.user.full_name, eid)
+        .run();
+      return jsonResponse({ ok: true });
+    }
+
+    const delOtherMatch = path.match(/^\/api\/admin\/other-entries\/(\d+)$/);
+    if (delOtherMatch && method === "DELETE") {
+      const eid = parseInt(delOtherMatch[1], 10);
+      await env.DB.prepare("DELETE FROM other_entries WHERE id = ?").bind(eid).run();
+      return jsonResponse({ ok: true });
+    }
+
+    if (path === "/api/admin/other-entries/export.csv" && method === "GET") {
+      const { whereSql, params } = buildOtherFilterClause(url.searchParams);
+      const rowsRes = await env.DB.prepare(
+        `SELECT * FROM other_entries ${whereSql} ORDER BY visit_date DESC, created_at DESC`
+      )
+        .bind(...params)
+        .all();
+
+      const header = [
+        "STT",
+        "Mã đăng ký",
+        "Ngày vào",
+        "Họ tên",
+        "Số điện thoại",
+        "Số CCCD",
+        "Biển số xe",
+        "Lý do vào đơn vị",
+        "Trạng thái",
+        "Thời gian gửi",
+        "Cán bộ kiểm tra",
+      ]
+        .map(safeCsvCell)
+        .join(",");
+
+      const lines = [header];
+      (rowsRes.results || []).forEach((e, idx) => {
+        lines.push(
+          [
+            idx + 1,
+            e.reg_code,
+            formatDobVn(e.visit_date),
+            e.full_name,
+            e.phone ? `'${e.phone}` : "",
+            `'${e.cccd}`,
+            e.license_plate || "",
+            e.reason,
+            STATUS_LABELS[e.status] || e.status,
+            e.created_at,
+            e.checked_by,
+          ]
+            .map(safeCsvCell)
+            .join(",")
+        );
+      });
+
+      const csvText = "\uFEFF" + lines.join("\r\n");
+      const filename = `vao-don-vi-ly-do-khac-${todayVnStr()}.csv`;
+      return new Response(csvText, {
+        status: 200,
+        headers: getSecurityHeaders({
+          "Content-Type": "text/csv; charset=utf-8",
+          "Content-Disposition": `attachment; filename="${filename}"`,
+        }),
+      });
     }
 
     return jsonResponse({ ok: false, error: "Không tìm thấy API." }, 404);
