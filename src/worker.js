@@ -18,6 +18,12 @@ const STATUS_LABELS = {
   checked_out: "Đã ra về",
 };
 
+const OTHER_STATUS_LABELS = {
+  pending: "Chờ vào cổng",
+  checked_in: "Đã vào",
+  checked_out: "Đã ra về",
+};
+
 const NAME_REGEX = /^[\p{L}]+(?:[\s'.-][\p{L}]+)*$/u;
 const SESSION_TTL_SEC = 12 * 3600;
 const RATE_LIMIT_MAX = 20;
@@ -1748,7 +1754,7 @@ export default {
       const entries = (rowsRes.results || []).map((e) => ({
         ...e,
         visit_date_vn: formatDobVn(e.visit_date),
-        status_label: STATUS_LABELS[e.status] || e.status,
+        status_label: OTHER_STATUS_LABELS[e.status] || e.status,
       }));
 
       const today = todayVnStr();
@@ -1868,7 +1874,7 @@ export default {
             `'${e.cccd}`,
             e.license_plate || "",
             e.reason,
-            STATUS_LABELS[e.status] || e.status,
+            OTHER_STATUS_LABELS[e.status] || e.status,
             e.created_at,
             e.checked_by,
           ]
