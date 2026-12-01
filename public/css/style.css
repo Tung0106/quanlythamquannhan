@@ -760,18 +760,95 @@ table.data-table tr:hover td {
     box-shadow: 0 2px 8px rgba(16, 42, 30, 0.22);
 }
 
+.cccd-print {
+    display: none;
+}
+
 @media print {
     .no-print {
         display: none !important;
     }
-    body {
-        background: #fff !important;
-        background-image: none !important;
+    .cccd-screen {
+        display: none !important;
     }
-    .card, .kpi-card {
+    .cccd-print {
+        display: inline !important;
+    }
+    html, body {
         background: #fff !important;
         background-image: none !important;
-        box-shadow: none;
-        border: 1px solid #ccc;
+        margin: 0 !important;
+        padding: 0 !important;
+        font-size: 11px !important;
+    }
+    .container-wide, .container-narrow {
+        max-width: none !important;
+        width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+    .card {
+        background: #fff !important;
+        background-image: none !important;
+        box-shadow: none !important;
+        border: none !important;
+        padding: 0 !important;
+        margin-bottom: 10px !important;
+        overflow: visible !important;
+    }
+    .kpi-grid {
+        display: grid !important;
+        grid-template-columns: repeat(5, 1fr) !important;
+        gap: 8px !important;
+        margin-bottom: 10px !important;
+    }
+    .kpi-card {
+        background: #fff !important;
+        background-image: none !important;
+        box-shadow: none !important;
+        border: 1px solid #d1d5db !important;
+        padding: 8px 10px !important;
+    }
+    .kpi-label {
+        font-size: 0.72rem !important;
+    }
+    .kpi-value {
+        font-size: 1.25rem !important;
+    }
+    .kpi-sub {
+        font-size: 0.72rem !important;
+    }
+    .tab-panel.active {
+        display: block !important;
+        overflow: visible !important;
+    }
+    .table-wrap {
+        overflow: visible !important;
+        border: 1px solid #d1d5db !important;
+        border-radius: 4px !important;
+    }
+    table.data-table {
+        width: 100% !important;
+        min-width: 0 !important;
+        font-size: 10px !important;
+        table-layout: auto !important;
+    }
+    table.data-table thead {
+        display: table-header-group !important;
+    }
+    table.data-table tr {
+        break-inside: avoid !important;
+        page-break-inside: avoid !important;
+    }
+    table.data-table th,
+    table.data-table td {
+        padding: 5px 6px !important;
+        white-space: normal !important;
+        word-break: break-word !important;
+        vertical-align: top !important;
+    }
+    .badge {
+        font-size: 9px !important;
+        padding: 2px 6px !important;
     }
 }

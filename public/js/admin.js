@@ -39,6 +39,12 @@
         return cccd.slice(0, 4) + "****" + cccd.slice(-4);
     }
 
+    function renderCccdHtml(cccd) {
+        const raw = escapeHtml(cccd || "");
+        const screenVal = escapeHtml(formatCccd(cccd));
+        return `<span class="cccd-screen">${screenVal}</span><span class="cccd-print">${raw}</span>`;
+    }
+
     function buildQueryString() {
         const params = new URLSearchParams();
         if (filterQ.value.trim()) params.set("q", filterQ.value.trim());
@@ -141,7 +147,7 @@
                     </td>
                     <td><strong>${escapeHtml(v.full_name)}</strong></td>
                     <td>${escapeHtml(v.dob_vn)}</td>
-                    <td style="font-family: monospace; font-size: 0.92rem;">${escapeHtml(formatCccd(v.cccd))}</td>
+                    <td style="font-family: monospace; font-size: 0.92rem;">${renderCccdHtml(v.cccd)}</td>
                     <td>${escapeHtml(v.relationship)}</td>
                     <td>
                         <strong>${escapeHtml(v.soldier_name)}</strong>
@@ -272,7 +278,7 @@
                         </td>
                         <td><strong>${escapeHtml(e.full_name)}</strong></td>
                         <td>${escapeHtml(e.phone)}</td>
-                        <td style="font-family: monospace; font-size: 0.92rem;">${escapeHtml(formatCccd(e.cccd))}</td>
+                        <td style="font-family: monospace; font-size: 0.92rem;">${renderCccdHtml(e.cccd)}</td>
                         <td>${e.license_plate ? `<strong>${escapeHtml(e.license_plate)}</strong>` : '<span style="color:#9ca3af;">—</span>'}</td>
                         <td style="max-width: 260px;">${escapeHtml(e.reason)}</td>
                         <td>
