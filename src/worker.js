@@ -496,6 +496,27 @@ function validateCccdAndPhone(cccd, phone) {
   return null;
 }
 
+async function resolveSoldierFromRoster(env, payload) {
+  const sid = parseInt(payload.soldier_id || "0", 10);
+  if (sid > 0) {
+    const byId = await env.DB.prepare(
+      "SELECT id, full_name, unit_name FROM soldiers WHERE id = ?"
+    )
+      .bind(sid)
+      .first();
+    if (byId) return byId;
+  }
+  const sNorm = normalizeVi(payload.soldier_name || "");
+  if (sNorm) {
+    return await env.DB.prepare(
+      "SELECT id, full_name, unit_name FROM soldiers WHERE name_norm = ? LIMIT 1"
+    )
+      .bind(sNorm)
+      .first();
+  }
+  return null;
+}
+
 function validateOtherEntryPayload(data) {
   const cleanSpaces = (v) => String(v || "").trim().replace(/\s+/g, " ");
   const full_name = cleanSpaces(data.full_name);
@@ -826,27 +847,9 @@ export default {
 
       const rosterRow = await env.DB.prepare("SELECT COUNT(*) AS cnt FROM soldiers").first();
       const hasRoster = (rosterRow?.cnt || 0) > 0;
-      let matchedSoldier = null;
+      const matchedSoldier = hasRoster ? await resolveSoldierFromRoster(env, payload) : null;
 
       if (hasRoster) {
-        const sid = parseInt(payload.soldier_id || "0", 10);
-        if (sid > 0) {
-          matchedSoldier = await env.DB.prepare(
-            "SELECT id, full_name, unit_name FROM soldiers WHERE id = ?"
-          )
-            .bind(sid)
-            .first();
-        }
-        if (!matchedSoldier) {
-          const sNorm = normalizeVi(payload.soldier_name || "");
-          if (sNorm) {
-            matchedSoldier = await env.DB.prepare(
-              "SELECT id, full_name, unit_name FROM soldiers WHERE name_norm = ? LIMIT 1"
-            )
-              .bind(sNorm)
-              .first();
-          }
-        }
         if (!matchedSoldier) {
           return jsonResponse(
             {
@@ -1242,6 +1245,13 @@ export default {
     // Manual visitor entry
     if (path === "/api/admin/visitors" && method === "POST") {
       const payload = await readJsonBody(request);
+      const matchedSoldier = await resolveSoldierFromRoster(env, payload);
+      if (matchedSoldier) {
+        payload.soldier_name = matchedSoldier.full_name;
+        if (!String(payload.unit_name || "").trim() && matchedSoldier.unit_name) {
+          payload.unit_name = matchedSoldier.unit_name;
+        }
+      }
       const { cleaned, error } = validateVisitorPayload(payload);
       if (error) return jsonResponse({ ok: false, error }, 400);
 

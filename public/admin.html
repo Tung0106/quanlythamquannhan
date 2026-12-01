@@ -498,8 +498,14 @@ TRUNG ĐOÀN 739</h1>
                         </select>
                     </div>
                     <div class="form-group">
-                        <label>Tên (quân nhân) được thăm <span class="req">*</span></label>
-                        <input type="text" name="soldier_name" maxlength="80" required>
+                        <label for="manualSoldierName">Tên (quân nhân) được thăm <span class="req">*</span></label>
+                        <div class="soldier-autocomplete">
+                            <input type="hidden" name="soldier_id" id="manualSoldierId" value="">
+                            <input type="text" name="soldier_name" id="manualSoldierName" maxlength="80" placeholder="Gõ tên quân nhân để tìm kiếm và chọn..." autocomplete="off" required>
+                            <div id="manualSoldierDropdown" class="soldier-dropdown" style="display: none;"></div>
+                        </div>
+                        <div id="manualSoldierSelectedChip" class="soldier-selected-chip" style="display: none;"></div>
+                        <div class="hint" id="manualSoldierHint">Nếu đơn vị đã nhập danh sách quân nhân, gõ tên để tìm và bấm chọn nhanh.</div>
                     </div>
                 </div>
                 <div class="form-group" id="manualRelOtherGroup" style="display: none;">
@@ -512,8 +518,8 @@ TRUNG ĐOÀN 739</h1>
                         <input type="tel" name="phone" id="manualPhone" maxlength="10" pattern="0[0-9]{9}" inputmode="numeric" placeholder="0912345678" required>
                     </div>
                     <div class="form-group">
-                        <label>Đơn vị (không bắt buộc)</label>
-                        <input type="text" name="unit_name" maxlength="80">
+                        <label for="manualUnitName">Đơn vị (không bắt buộc)</label>
+                        <input type="text" name="unit_name" id="manualUnitName" maxlength="120">
                     </div>
                 </div>
                 <div class="form-row">
@@ -623,7 +629,7 @@ TRUNG ĐOÀN 739</h1>
         Hệ thống Đăng ký &amp; Tổng hợp Thân nhân Thăm Quân nhân • Phục vụ công tác Trực ban &amp; Tiếp đón
     </footer>
 
-    <script src="/js/excel-reader.js?v=20261201c"></script>
-    <script src="/js/admin.js?v=20261201c"></script>
+    <script src="/js/excel-reader.js?v=20261201d"></script>
+    <script src="/js/admin.js?v=20261201d"></script>
 </body>
 </html>

@@ -432,6 +432,129 @@
     const manualRel = document.getElementById("manualRel");
     const manualRelOtherGroup = document.getElementById("manualRelOtherGroup");
     const manualRelOther = document.getElementById("manualRelOther");
+    const manualSoldierId = document.getElementById("manualSoldierId");
+    const manualSoldierName = document.getElementById("manualSoldierName");
+    const manualSoldierDropdown = document.getElementById("manualSoldierDropdown");
+    const manualSoldierSelectedChip = document.getElementById("manualSoldierSelectedChip");
+    const manualUnitName = document.getElementById("manualUnitName");
+
+    let hasSoldierRoster = false;
+    let cachedRosterSoldiers = [];
+    let manualSoldierSearchTimer = null;
+
+    function clearManualSelectedSoldier(hideDropdown = false) {
+        manualSoldierId.value = "";
+        manualSoldierSelectedChip.style.display = "none";
+        manualSoldierSelectedChip.textContent = "";
+        if (hideDropdown) {
+            manualSoldierDropdown.style.display = "none";
+        }
+    }
+
+    function selectManualSoldier(s) {
+        manualSoldierId.value = String(s.id);
+        manualSoldierName.value = s.full_name;
+        const metaParts = [];
+        if (s.rank_title) metaParts.push(s.rank_title);
+        if (s.unit_name) metaParts.push(s.unit_name);
+        manualSoldierSelectedChip.textContent =
+            "✓ Đã chọn: " + s.full_name + (metaParts.length ? ` (${metaParts.join(" • ")})` : "");
+        manualSoldierSelectedChip.style.display = "inline-flex";
+        if (s.unit_name) {
+            manualUnitName.value = s.unit_name;
+        }
+        manualSoldierDropdown.style.display = "none";
+    }
+
+    function renderManualSoldierDropdown(soldiers, emptyText) {
+        manualSoldierDropdown.innerHTML = "";
+        if (!soldiers || !soldiers.length) {
+            const empty = document.createElement("div");
+            empty.className = "soldier-empty";
+            empty.textContent = emptyText || "Không tìm thấy quân nhân khớp từ khóa.";
+            manualSoldierDropdown.appendChild(empty);
+            manualSoldierDropdown.style.display = "block";
+            return;
+        }
+
+        for (const s of soldiers) {
+            const opt = document.createElement("div");
+            opt.className = "soldier-option";
+            opt.tabIndex = 0;
+
+            const nameEl = document.createElement("div");
+            nameEl.className = "soldier-option-name";
+            nameEl.textContent = s.full_name;
+            opt.appendChild(nameEl);
+
+            const metaParts = [];
+            if (s.rank_title) metaParts.push(s.rank_title);
+            if (s.unit_name) metaParts.push(s.unit_name);
+            if (metaParts.length) {
+                const metaEl = document.createElement("div");
+                metaEl.className = "soldier-option-meta";
+                metaEl.textContent = metaParts.join(" • ");
+                opt.appendChild(metaEl);
+            }
+
+            opt.addEventListener("mousedown", (e) => {
+                e.preventDefault();
+                selectManualSoldier(s);
+            });
+            opt.addEventListener("click", () => selectManualSoldier(s));
+            manualSoldierDropdown.appendChild(opt);
+        }
+        manualSoldierDropdown.style.display = "block";
+    }
+
+    async function searchManualSoldiers(q) {
+        try {
+            const resp = await fetch("/api/soldiers/search?q=" + encodeURIComponent(q));
+            const data = await resp.json();
+            if (!data.ok) return;
+            renderManualSoldierDropdown(
+                data.soldiers,
+                "Không tìm thấy quân nhân khớp từ khóa. Có thể nhập tay nếu quân nhân chưa có trong danh sách."
+            );
+        } catch (err) {
+            console.error("Failed to search soldiers in manual modal:", err);
+        }
+    }
+
+    manualSoldierName.addEventListener("input", () => {
+        clearManualSelectedSoldier();
+        if (!hasSoldierRoster) {
+            manualSoldierDropdown.style.display = "none";
+            return;
+        }
+        const q = manualSoldierName.value.trim();
+        if (manualSoldierSearchTimer) clearTimeout(manualSoldierSearchTimer);
+        if (!q) {
+            if (cachedRosterSoldiers.length) {
+                renderManualSoldierDropdown(cachedRosterSoldiers);
+            } else {
+                manualSoldierDropdown.style.display = "none";
+            }
+            return;
+        }
+        manualSoldierSearchTimer = setTimeout(() => searchManualSoldiers(q), 180);
+    });
+
+    manualSoldierName.addEventListener("focus", () => {
+        if (!hasSoldierRoster || manualSoldierId.value) return;
+        const q = manualSoldierName.value.trim();
+        if (q) {
+            searchManualSoldiers(q);
+        } else if (cachedRosterSoldiers.length) {
+            renderManualSoldierDropdown(cachedRosterSoldiers);
+        }
+    });
+
+    document.addEventListener("click", (e) => {
+        if (!e.target.closest("#manualForm .soldier-autocomplete")) {
+            manualSoldierDropdown.style.display = "none";
+        }
+    });
 
     manualCccd.addEventListener("input", () => {
         manualCccd.value = manualCccd.value.replace(/\D/g, "").slice(0, 12);
@@ -452,15 +575,20 @@
 
     document.getElementById("openManualBtn").addEventListener("click", () => {
         manualError.style.display = "none";
+        manualSoldierDropdown.style.display = "none";
         manualModal.classList.add("open");
     });
 
     document.getElementById("closeManualBtn").addEventListener("click", () => {
+        manualSoldierDropdown.style.display = "none";
         manualModal.classList.remove("open");
     });
 
     manualModal.addEventListener("click", (e) => {
-        if (e.target === manualModal) manualModal.classList.remove("open");
+        if (e.target === manualModal) {
+            manualSoldierDropdown.style.display = "none";
+            manualModal.classList.remove("open");
+        }
     });
 
     manualForm.addEventListener("submit", async (e) => {
@@ -486,6 +614,7 @@
             return;
         }
         manualForm.reset();
+        clearManualSelectedSoldier(true);
         manualRelOtherGroup.style.display = "none";
         manualModal.classList.remove("open");
         loadDashboard();
@@ -682,6 +811,10 @@
             const data = await resp.json();
             if (!data.ok) return;
 
+            hasSoldierRoster = Number(data.total || 0) > 0;
+            if (!q) {
+                cachedRosterSoldiers = (data.soldiers || []).slice(0, 20);
+            }
             document.getElementById("countRosterTab").textContent = data.total;
             const tbody = document.getElementById("rosterTbody");
             if (!data.soldiers.length) {
