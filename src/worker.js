@@ -138,6 +138,7 @@ function jsonResponse(data, status = 200, extraHeaders = {}) {
     status,
     headers: getSecurityHeaders({
       "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
       ...extraHeaders,
     }),
   });
@@ -971,7 +972,7 @@ export default {
             reason: cleaned.reason,
             visit_date_vn: formatDobVn(cleaned.visit_date),
             created_at: nowStr,
-            status_label: STATUS_LABELS.pending,
+            status_label: OTHER_STATUS_LABELS.pending,
           },
         },
         201
@@ -1783,7 +1784,7 @@ export default {
       const { cleaned, error } = validateOtherEntryPayload(payload);
       if (error) return jsonResponse({ ok: false, error }, 400);
 
-      const status = STATUS_LABELS[payload.status] ? payload.status : "checked_in";
+      const status = OTHER_STATUS_LABELS[payload.status] ? payload.status : "checked_in";
       const nowStr = nowVnStr();
       const regCode = buildRegCode("VK");
       const res = await env.DB.prepare(

@@ -260,6 +260,8 @@
                 }
                 actionBtns += `<button class="btn btn-danger btn-sm" onclick="window.deleteOtherEntry(${e.id}, '${escapeHtml(e.full_name)}')">Xóa</button>`;
 
+                const otherStatusLabel =
+                    e.status === "checked_in" ? "Đã vào" : e.status_label || e.status;
                 return `
                     <tr>
                         <td>${idx + 1}</td>
@@ -274,7 +276,7 @@
                         <td>${e.license_plate ? `<strong>${escapeHtml(e.license_plate)}</strong>` : '<span style="color:#9ca3af;">—</span>'}</td>
                         <td style="max-width: 260px;">${escapeHtml(e.reason)}</td>
                         <td>
-                            <span class="badge badge-${escapeHtml(e.status)}">${escapeHtml(e.status_label)}</span>
+                            <span class="badge badge-${escapeHtml(e.status)}">${escapeHtml(otherStatusLabel)}</span>
                             ${checkedBySub}
                         </td>
                         <td class="no-print" style="white-space: nowrap;">${actionBtns}</td>
